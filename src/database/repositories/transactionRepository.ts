@@ -294,8 +294,19 @@ export const transactionRepository = {
   async getDailyTotalsForRange(
     startDate: string,
     endDate: string,
+    accountId?: string,
   ): Promise<{ date: string; incomeMinor: number; expenseMinor: number }[]> {
     const db = await getDatabase();
+    const conditions = [
+      'substr(transaction_date, 1, 10) >= ?',
+      'substr(transaction_date, 1, 10) <= ?',
+    ];
+    const args: (string | number)[] = [startDate, endDate];
+    if (accountId) {
+      conditions.push('account_id = ?');
+      args.push(accountId);
+    }
+
     const rows = await db.getAllAsync<{
       day: string;
       income_minor: number;
@@ -306,10 +317,10 @@ export const transactionRepository = {
         COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END), 0) AS income_minor,
         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END), 0) AS expense_minor
        FROM transactions
-       WHERE substr(transaction_date, 1, 10) >= ? AND substr(transaction_date, 1, 10) <= ?
+       WHERE ${conditions.join(' AND ')}
        GROUP BY day
        ORDER BY day ASC`,
-      [startDate, endDate],
+      args,
     );
 
     return rows.map((r) => ({
@@ -322,8 +333,19 @@ export const transactionRepository = {
   async getMonthlyTotalsForRange(
     startMonthKey: string,
     endMonthKey: string,
+    accountId?: string,
   ): Promise<{ monthKey: string; incomeMinor: number; expenseMinor: number }[]> {
     const db = await getDatabase();
+    const conditions = [
+      'substr(transaction_date, 1, 7) >= ?',
+      'substr(transaction_date, 1, 7) <= ?',
+    ];
+    const args: (string | number)[] = [startMonthKey, endMonthKey];
+    if (accountId) {
+      conditions.push('account_id = ?');
+      args.push(accountId);
+    }
+
     const rows = await db.getAllAsync<{
       month_key: string;
       income_minor: number;
@@ -334,10 +356,10 @@ export const transactionRepository = {
         COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END), 0) AS income_minor,
         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END), 0) AS expense_minor
        FROM transactions
-       WHERE substr(transaction_date, 1, 7) >= ? AND substr(transaction_date, 1, 7) <= ?
+       WHERE ${conditions.join(' AND ')}
        GROUP BY month_key
        ORDER BY month_key ASC`,
-      [startMonthKey, endMonthKey],
+      args,
     );
 
     return rows.map((r) => ({
@@ -349,8 +371,19 @@ export const transactionRepository = {
 
   async getHistoricalExpenseByMonthAndCategory(
     beforeMonthKey: string,
+    accountId?: string,
   ): Promise<{ monthKey: string; categoryId: string; totalMinor: number }[]> {
     const db = await getDatabase();
+    const conditions = [
+      "type = 'expense'",
+      'substr(transaction_date, 1, 7) < ?',
+    ];
+    const args: (string | number)[] = [beforeMonthKey];
+    if (accountId) {
+      conditions.push('account_id = ?');
+      args.push(accountId);
+    }
+
     const rows = await db.getAllAsync<{
       month_key: string;
       category_id: string;
@@ -361,10 +394,10 @@ export const transactionRepository = {
         category_id,
         COALESCE(SUM(amount_minor), 0) AS total_minor
        FROM transactions
-       WHERE type = 'expense' AND substr(transaction_date, 1, 7) < ?
+       WHERE ${conditions.join(' AND ')}
        GROUP BY month_key, category_id
        ORDER BY month_key DESC`,
-      [beforeMonthKey],
+      args,
     );
 
     return rows.map((r) => ({

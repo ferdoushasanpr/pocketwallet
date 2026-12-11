@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,10 +24,11 @@ import {
   ScreenContainer,
 } from '@/components/common/Primitives';
 import { useApp } from '@/context/AppContext';
+import { accountRepository } from '@/database/repositories/accountRepository';
 import { analyticsService, ComprehensiveReport } from '@/services/analyticsService';
 import { exportService } from '@/services/exportService';
 import { Radii, Spacing, Typography } from '@/theme/tokens';
-import { SpendingPredictionSummary, WeeklyOverviewResult } from '@/types';
+import { Account, SpendingPredictionSummary, WeeklyOverviewResult } from '@/types';
 import { formatCurrency } from '@/utils/currency';
 import {
   addDays,
@@ -59,9 +60,14 @@ const REPORT_RANGES: { key: ReportRangeMode; label: string }[] = [
 ];
 
 export default function ReportsScreen() {
+  const params = useLocalSearchParams<{ accountId?: string }>();
   const { palette, settings, dataVersion } = useApp();
   const [activeTab, setActiveTab] = useState<ReportTab>('overview');
   const [rangeMode, setRangeMode] = useState<ReportRangeMode>('monthly');
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
+    params.accountId ?? null,
+  );
+  const [accounts, setAccounts] = useState<Account[]>([]);
 
   const today = todayDateString();
   const [customStart, setCustomStart] = useState(addDays(today, -30));
@@ -75,10 +81,20 @@ export default function ReportsScreen() {
   const [exporting, setExporting] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
+  const selectedAccount = selectedAccountId
+    ? accounts.find((a) => a.id === selectedAccountId) ?? null
+    : null;
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        const accs = await accountRepository.getAll(true);
+        const selectedAccount = selectedAccountId
+          ? accs.find((a) => a.id === selectedAccountId) ?? null
+          : null;
+        const effectiveAccountId = selectedAccount?.id ?? null;
+
         const dt = parseLocalDate(today);
         let startDate = today;
         let endDate = today;
@@ -90,7 +106,11 @@ export default function ReportsScreen() {
           endDate = today;
           title = 'Daily Expense Report';
         } else if (rangeMode === 'weekly') {
-          const wk = await analyticsService.getWeeklyOverview(today, settings.firstDayOfWeek);
+          const wk = await analyticsService.getWeeklyOverview(
+            today,
+            settings.firstDayOfWeek,
+            effectiveAccountId,
+          );
           startDate = wk.weekStart;
           endDate = wk.weekEnd;
           title = 'Weekly Expense Report';
@@ -118,12 +138,28 @@ export default function ReportsScreen() {
           title = 'Custom Range Report';
         }
 
+        const reportTitle = selectedAccount ? `${title} — ${selectedAccount.name}` : title;
+
         const [rep, wkOverview, preds] = await Promise.all([
-          analyticsService.generateReport({ title, startDate, endDate, groupBy }),
-          analyticsService.getWeeklyOverview(weekRefDate, settings.firstDayOfWeek),
-          analyticsService.getSpendingPredictions(settings.firstDayOfWeek),
+          analyticsService.generateReport({
+            title: reportTitle,
+            startDate,
+            endDate,
+            accountId: effectiveAccountId,
+            groupBy,
+          }),
+          analyticsService.getWeeklyOverview(
+            weekRefDate,
+            settings.firstDayOfWeek,
+            effectiveAccountId,
+          ),
+          analyticsService.getSpendingPredictions(
+            settings.firstDayOfWeek,
+            effectiveAccountId,
+          ),
         ]);
         if (!active) return;
+        setAccounts(accs);
         setReport(rep);
         setWeeklyData(wkOverview);
         setPredictions(preds);
@@ -134,7 +170,17 @@ export default function ReportsScreen() {
     return () => {
       active = false;
     };
-  }, [rangeMode, customStart, customEnd, weekRefDate, settings.firstDayOfWeek, today, dataVersion, reloadTick]);
+  }, [
+    rangeMode,
+    selectedAccountId,
+    customStart,
+    customEnd,
+    weekRefDate,
+    settings.firstDayOfWeek,
+    today,
+    dataVersion,
+    reloadTick,
+  ]);
 
   const handleExportPdf = async () => {
     if (!report) return;
@@ -215,6 +261,63 @@ export default function ReportsScreen() {
           );
         })}
       </View>
+
+      {/* Account-wise Filter Strip */}
+      {accounts.length > 0 && (
+        <View style={styles.accountFilterWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.accountChipsRow}>
+            <Pressable
+              onPress={() => setSelectedAccountId(null)}
+              style={[
+                styles.accountChip,
+                {
+                  backgroundColor:
+                    selectedAccountId === null ? palette.primarySoft : palette.surface,
+                  borderColor:
+                    selectedAccountId === null ? palette.primary : palette.border,
+                },
+              ]}>
+              <Text
+                style={[
+                  Typography.caption,
+                  {
+                    color:
+                      selectedAccountId === null ? palette.primaryDark : palette.textSecondary,
+                  },
+                ]}>
+                All Accounts
+              </Text>
+            </Pressable>
+            {accounts.map((acc) => {
+              const active = selectedAccountId === acc.id;
+              return (
+                <Pressable
+                  key={acc.id}
+                  onPress={() => setSelectedAccountId(active ? null : acc.id)}
+                  style={[
+                    styles.accountChip,
+                    {
+                      backgroundColor: active ? palette.primarySoft : palette.surface,
+                      borderColor: active ? palette.primary : palette.border,
+                    },
+                  ]}>
+                  <View style={[styles.dot, { backgroundColor: acc.color }]} />
+                  <Text
+                    style={[
+                      Typography.caption,
+                      { color: active ? palette.primaryDark : palette.textSecondary },
+                    ]}>
+                    {acc.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {loading && !report ? (
         <LoadingView />
@@ -428,7 +531,9 @@ export default function ReportsScreen() {
                       {formatDisplayDate(weeklyData.weekEnd, settings.dateFormat)}
                     </Text>
                     <Text style={[Typography.micro, { color: palette.textMuted }]}>
-                      7-Day Week • Respects your configured week start
+                      {selectedAccount
+                        ? `7-Day Week • ${selectedAccount.name}`
+                        : '7-Day Week • Respects your configured week start'}
                     </Text>
                   </View>
                   <Pressable
@@ -554,7 +659,9 @@ export default function ReportsScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Sparkles size={18} color={palette.primaryDark} />
                   <Text style={[Typography.h3, { color: palette.primaryDark }]}>
-                    Statistical Spending Forecast
+                    {selectedAccount
+                      ? `Statistical Spending Forecast — ${selectedAccount.name}`
+                      : 'Statistical Spending Forecast'}
                   </Text>
                 </View>
                 <Text style={[Typography.caption, { color: palette.primaryDark }]}>
@@ -725,6 +832,22 @@ const styles = StyleSheet.create({
   },
   chipsRow: {
     gap: Spacing.sm,
+  },
+  accountFilterWrap: {
+    marginTop: Spacing.sm,
+  },
+  accountChipsRow: {
+    paddingHorizontal: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  accountChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
   },
   chip: {
     paddingHorizontal: 14,

@@ -252,11 +252,13 @@ export const analyticsService = {
   async getWeeklyOverview(
     referenceDateStr: string,
     firstDayOfWeek: FirstDayOfWeek,
+    accountId?: string | null,
   ): Promise<WeeklyOverviewResult> {
     const range = getWeekRange(referenceDateStr, firstDayOfWeek);
     const transactions = await transactionRepository.query({
       startDate: range.start,
       endDate: range.end,
+      accountId: accountId ?? undefined,
       sortBy: 'oldest',
     });
     return calculateWeeklyOverview(range.start, range.end, transactions, firstDayOfWeek);
@@ -264,20 +266,28 @@ export const analyticsService = {
 
   async getSpendingPredictions(
     firstDayOfWeek: FirstDayOfWeek,
+    accountId?: string | null,
   ): Promise<SpendingPredictionSummary> {
     const today = todayDateString();
     const dt = parseLocalDate(today);
     const currentMonth = getMonthRange(dt.getFullYear(), dt.getMonth());
+    const acctFilter = accountId ?? undefined;
 
     const [categories, historicalRows, currentCatRows, budgets] = await Promise.all([
       categoryRepository.getAll('expense'),
-      transactionRepository.getHistoricalExpenseByMonthAndCategory(currentMonth.monthKey),
+      transactionRepository.getHistoricalExpenseByMonthAndCategory(
+        currentMonth.monthKey,
+        acctFilter,
+      ),
       categoryRepository.getSpendingTotalsByCategory({
         startDate: currentMonth.start,
         endDate: currentMonth.end,
         type: 'expense',
+        accountId: acctFilter,
       }),
-      budgetService.getBudgetsWithProgress(firstDayOfWeek, today, false),
+      acctFilter
+        ? Promise.resolve([])
+        : budgetService.getBudgetsWithProgress(firstDayOfWeek, today, false),
     ]);
 
     const catBudgets = new Map<string, number>();
@@ -310,17 +320,24 @@ export const analyticsService = {
     startDate: string;
     endDate: string;
     categoryId?: string | null;
+    accountId?: string | null;
     groupBy?: 'day' | 'month';
   }): Promise<ComprehensiveReport> {
+    const acctFilter = params.accountId ?? undefined;
     const [categories, transactions, dailyRows] = await Promise.all([
       categoryRepository.getAll(),
       transactionRepository.query({
         startDate: params.startDate,
         endDate: params.endDate,
         categoryId: params.categoryId ?? undefined,
+        accountId: acctFilter,
         sortBy: 'newest',
       }),
-      transactionRepository.getDailyTotalsForRange(params.startDate, params.endDate),
+      transactionRepository.getDailyTotalsForRange(
+        params.startDate,
+        params.endDate,
+        acctFilter,
+      ),
     ]);
 
     let totalIncomeMinor = 0;
@@ -341,7 +358,11 @@ export const analyticsService = {
     // Previous period comparison of equal day span
     const prevEnd = addDays(params.startDate, -1);
     const prevStart = addDays(prevEnd, -(daySpan - 1));
-    const prevTotals = await transactionRepository.getTotalsForRange(prevStart, prevEnd);
+    const prevTotals = await transactionRepository.getTotalsForRange(
+      prevStart,
+      prevEnd,
+      acctFilter,
+    );
     const previousPeriodExpenseMinor = prevTotals.expenseMinor;
     const monthOverMonthChangePercent =
       previousPeriodExpenseMinor > 0
@@ -366,6 +387,7 @@ export const analyticsService = {
       const monthRows = await transactionRepository.getMonthlyTotalsForRange(
         startMonth,
         endMonth,
+        acctFilter,
       );
       timeSeries = monthRows.map((m) => ({
         label: m.monthKey.slice(5),

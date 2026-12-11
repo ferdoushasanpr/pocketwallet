@@ -115,6 +115,7 @@ export const categoryRepository = {
     startDate?: string;
     endDate?: string;
     type?: CategoryType;
+    accountId?: string;
   }): Promise<{ categoryId: string; totalMinor: number; txCount: number }[]> {
     const db = await getDatabase();
     const conditions: string[] = [];
@@ -131,6 +132,10 @@ export const categoryRepository = {
     if (params?.endDate) {
       conditions.push('substr(transaction_date, 1, 10) <= ?');
       args.push(params.endDate);
+    }
+    if (params?.accountId) {
+      conditions.push('account_id = ?');
+      args.push(params.accountId);
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
