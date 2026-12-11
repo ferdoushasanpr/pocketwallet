@@ -42,6 +42,7 @@ import { formatCurrency } from '@/utils/currency';
 const PERIODS: { key: DashboardPeriod; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'week', label: 'This Week' },
+  { key: 'last_30_days', label: 'Last 30 Days' },
   { key: 'month', label: 'This Month' },
   { key: 'year', label: 'This Year' },
   { key: 'all', label: 'All Time' },
@@ -333,11 +334,13 @@ export default function HomeScreen() {
           />
         </Card>
 
-        {/* Monthly Spending Trend Line Chart */}
+        {/* Spending Trend Line Chart */}
         <Card>
           <View style={styles.sectionHeader}>
             <Text style={[Typography.h3, { color: palette.text }]}>
-              Monthly Spending Trend
+              {period === 'last_30_days'
+                ? 'Last 30 Days Spending Trend'
+                : 'Monthly Spending Trend'}
             </Text>
             <Text style={[Typography.caption, { color: palette.textSecondary }]}>
               Daily

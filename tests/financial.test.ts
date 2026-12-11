@@ -33,6 +33,7 @@ import {
 import {
   formatDisplayDate,
   getBudgetPeriodRange,
+  getLastNDaysRange,
   getPreviousBudgetPeriodRange,
   getWeekRange,
   isValidDateString,
@@ -262,6 +263,16 @@ test('Date validation, formatting, and budget period ranges', () => {
   const prev = getPreviousBudgetPeriodRange('monthly', '2026-11-15', 6);
   assert.equal(cur.periodKey, 'M:2026-11');
   assert.equal(prev.periodKey, 'M:2026-10');
+
+  // Inclusive Last 30 Days across month and year boundaries
+  assert.deepEqual(getLastNDaysRange(30, '2026-12-11'), {
+    start: '2026-11-12',
+    end: '2026-12-11',
+  });
+  assert.deepEqual(getLastNDaysRange(30, '2026-01-10'), {
+    start: '2025-12-12',
+    end: '2026-01-10',
+  });
 });
 
 test('Validation guards zero/negative amounts, self-transfers, overdraws, and PINs', () => {

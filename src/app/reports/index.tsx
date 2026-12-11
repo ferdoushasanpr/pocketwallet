@@ -32,6 +32,7 @@ import { formatCurrency } from '@/utils/currency';
 import {
   addDays,
   formatDisplayDate,
+  getLastNDaysRange,
   getMonthRange,
   getYearRange,
   parseLocalDate,
@@ -40,7 +41,22 @@ import {
 import { validateDate } from '@/utils/validation';
 
 type ReportTab = 'overview' | 'weekly' | 'predictions';
-type ReportRangeMode = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
+type ReportRangeMode =
+  | 'daily'
+  | 'weekly'
+  | 'last_30_days'
+  | 'monthly'
+  | 'yearly'
+  | 'custom';
+
+const REPORT_RANGES: { key: ReportRangeMode; label: string }[] = [
+  { key: 'daily', label: 'Daily' },
+  { key: 'weekly', label: 'Weekly' },
+  { key: 'last_30_days', label: 'Last 30 Days' },
+  { key: 'monthly', label: 'Monthly' },
+  { key: 'yearly', label: 'Yearly' },
+  { key: 'custom', label: 'Custom' },
+];
 
 export default function ReportsScreen() {
   const { palette, settings, dataVersion } = useApp();
@@ -78,6 +94,11 @@ export default function ReportsScreen() {
           startDate = wk.weekStart;
           endDate = wk.weekEnd;
           title = 'Weekly Expense Report';
+        } else if (rangeMode === 'last_30_days') {
+          const last30 = getLastNDaysRange(30, today);
+          startDate = last30.start;
+          endDate = last30.end;
+          title = 'Last 30 Days Report';
         } else if (rangeMode === 'monthly') {
           const mo = getMonthRange(dt.getFullYear(), dt.getMonth());
           startDate = mo.start;
@@ -202,12 +223,12 @@ export default function ReportsScreen() {
           {activeTab === 'overview' && report && (
             <>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-                {(['daily', 'weekly', 'monthly', 'yearly', 'custom'] as const).map((m) => {
-                  const active = rangeMode === m;
+                {REPORT_RANGES.map((m) => {
+                  const active = rangeMode === m.key;
                   return (
                     <Pressable
-                      key={m}
-                      onPress={() => setRangeMode(m)}
+                      key={m.key}
+                      onPress={() => setRangeMode(m.key)}
                       style={[
                         styles.chip,
                         {
@@ -220,7 +241,7 @@ export default function ReportsScreen() {
                           Typography.caption,
                           { color: active ? palette.primaryText : palette.textSecondary },
                         ]}>
-                        {m.charAt(0).toUpperCase() + m.slice(1)}
+                        {m.label}
                       </Text>
                     </Pressable>
                   );

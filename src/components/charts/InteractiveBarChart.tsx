@@ -62,6 +62,7 @@ export function InteractiveBarChart({
   const plotWidth = width - paddingHorizontal * 2;
   const groupWidth = plotWidth / Math.max(1, data.length);
   const barWidth = Math.max(6, Math.min(16, groupWidth * 0.28));
+  const labelStep = data.length > 10 ? Math.max(1, Math.ceil(data.length / 7)) : 1;
   const selectedDatum = selectedIdx !== null ? data[selectedIdx] : null;
 
   return (
@@ -130,15 +131,17 @@ export function InteractiveBarChart({
                 fill={palette.expense}
                 onPress={() => setSelectedIdx(isSelected ? null : idx)}
               />
-              <SvgText
-                x={centerX}
-                y={height - 6}
-                fontSize={10}
-                fontWeight={isSelected ? '700' : '500'}
-                fill={isSelected ? palette.primary : palette.textMuted}
-                textAnchor="middle">
-                {d.label}
-              </SvgText>
+              {idx % labelStep === 0 || idx === data.length - 1 ? (
+                <SvgText
+                  x={centerX}
+                  y={height - 6}
+                  fontSize={10}
+                  fontWeight={isSelected ? '700' : '500'}
+                  fill={isSelected ? palette.primary : palette.textMuted}
+                  textAnchor="middle">
+                  {d.label}
+                </SvgText>
+              ) : null}
             </React.Fragment>
           );
         })}

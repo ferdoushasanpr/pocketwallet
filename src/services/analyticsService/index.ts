@@ -19,6 +19,7 @@ import {
 } from '@/utils/calculations';
 import {
   addDays,
+  getLastNDaysRange,
   getMonthLabel,
   getMonthRange,
   getWeekRange,
@@ -28,7 +29,13 @@ import {
   todayDateString,
 } from '@/utils/date';
 
-export type DashboardPeriod = 'today' | 'week' | 'month' | 'year' | 'all';
+export type DashboardPeriod =
+  | 'today'
+  | 'week'
+  | 'last_30_days'
+  | 'month'
+  | 'year'
+  | 'all';
 
 export interface MonthlyBarPoint {
   monthKey: string;
@@ -88,6 +95,10 @@ export function resolvePeriodRange(
       const wk = getWeekRange(referenceDate, firstDayOfWeek);
       return { startDate: wk.start, endDate: wk.end };
     }
+    case 'last_30_days': {
+      const last30 = getLastNDaysRange(30, referenceDate);
+      return { startDate: last30.start, endDate: last30.end };
+    }
     case 'month': {
       const mo = getMonthRange(dt.getFullYear(), dt.getMonth());
       return { startDate: mo.start, endDate: mo.end };
@@ -111,6 +122,9 @@ export const analyticsService = {
     const dt = parseLocalDate(today);
     const currentMonth = getMonthRange(dt.getFullYear(), dt.getMonth());
     const periodRange = resolvePeriodRange(period, firstDayOfWeek, today);
+    const last30Range = getLastNDaysRange(30, today);
+    const trendStart = period === 'last_30_days' ? last30Range.start : currentMonth.start;
+    const trendEnd = period === 'last_30_days' ? last30Range.end : currentMonth.end;
 
     // Build last 6 months range for Income vs Expense chart
     const sixMonthsAgo = new Date(dt.getFullYear(), dt.getMonth() - 5, 1);
@@ -126,7 +140,7 @@ export const analyticsService = {
       periodTransactions,
       recentTransactions,
       monthlyRows,
-      dailyMonthRows,
+      dailyTrendRows,
       budgetsWithProgress,
     ] = await Promise.all([
       accountRepository.getAll(false),
@@ -144,7 +158,7 @@ export const analyticsService = {
       }),
       transactionRepository.query({ limit: 8, sortBy: 'newest' }),
       transactionRepository.getMonthlyTotalsForRange(startMonthKey, endMonthKey),
-      transactionRepository.getDailyTotalsForRange(currentMonth.start, currentMonth.end),
+      transactionRepository.getDailyTotalsForRange(trendStart, trendEnd),
       budgetService.getBudgetsWithProgress(firstDayOfWeek, today, false),
     ]);
 
@@ -193,17 +207,30 @@ export const analyticsService = {
       });
     }
 
-    // Daily spending trend for current month up to today
-    const dailyMap = new Map(dailyMonthRows.map((d) => [d.date, d.expenseMinor]));
+    // Daily spending trend: rolling 30 days when 'last_30_days' is selected, else current month up to today
+    const dailyMap = new Map(dailyTrendRows.map((d) => [d.date, d.expenseMinor]));
     const spendingTrend: TrendLinePoint[] = [];
-    const currentDayNum = dt.getDate();
-    for (let day = 1; day <= currentDayNum; day++) {
-      const dStr = `${currentMonth.monthKey}-${pad2(day)}`;
-      spendingTrend.push({
-        date: dStr,
-        label: String(day),
-        amountMinor: dailyMap.get(dStr) ?? 0,
-      });
+    if (period === 'last_30_days') {
+      for (let i = 0; i < 30; i++) {
+        const dStr = addDays(trendStart, i);
+        const mNum = parseInt(dStr.slice(5, 7), 10);
+        const dNum = parseInt(dStr.slice(8, 10), 10);
+        spendingTrend.push({
+          date: dStr,
+          label: `${mNum}/${dNum}`,
+          amountMinor: dailyMap.get(dStr) ?? 0,
+        });
+      }
+    } else {
+      const currentDayNum = dt.getDate();
+      for (let day = 1; day <= currentDayNum; day++) {
+        const dStr = `${currentMonth.monthKey}-${pad2(day)}`;
+        spendingTrend.push({
+          date: dStr,
+          label: String(day),
+          amountMinor: dailyMap.get(dStr) ?? 0,
+        });
+      }
     }
 
     return {
@@ -346,8 +373,11 @@ export const analyticsService = {
         expenseMinor: m.expenseMinor,
       }));
     } else {
+      const crossMonth = params.startDate.slice(0, 7) !== params.endDate.slice(0, 7);
       timeSeries = dailyRows.map((d) => ({
-        label: d.date.slice(8),
+        label: crossMonth
+          ? `${parseInt(d.date.slice(5, 7), 10)}/${parseInt(d.date.slice(8, 10), 10)}`
+          : d.date.slice(8),
         incomeMinor: d.incomeMinor,
         expenseMinor: d.expenseMinor,
       }));

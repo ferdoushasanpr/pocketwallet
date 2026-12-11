@@ -176,6 +176,21 @@ export function getWeekRange(
   return { start, end, weekKey: `W:${start}` };
 }
 
+/**
+ * Returns an inclusive N-day date range ending on `referenceDateStr`
+ * (e.g. `getLastNDaysRange(30, '2026-12-11')` -> `'2026-11-12'`..`'2026-12-11'`).
+ */
+export function getLastNDaysRange(
+  days: number,
+  referenceDateStr = todayDateString(),
+): { start: string; end: string } {
+  const safeDays = Math.max(1, Math.trunc(days));
+  return {
+    start: addDays(referenceDateStr, -(safeDays - 1)),
+    end: referenceDateStr,
+  };
+}
+
 export function getBudgetPeriodRange(
   periodType: BudgetPeriodType,
   referenceDateStr: string,
