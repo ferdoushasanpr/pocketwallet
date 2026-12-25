@@ -5,7 +5,6 @@ import {
   ShieldCheck,
   Sparkles,
   User,
-  Wallet,
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
@@ -160,9 +159,10 @@ export function OnboardingFlow() {
         showsVerticalScrollIndicator={false}>
         {step === 'welcome' && (
           <View style={styles.welcomeWrap}>
-            <View style={[styles.heroIcon, { backgroundColor: palette.primarySoft }]}>
-              <Wallet size={48} color={palette.primaryDark} />
-            </View>
+            <Image
+              source={require('@/assets/images/icon.png')}
+              style={styles.heroIcon}
+            />
             <Text style={[Typography.hero, { color: palette.text, textAlign: 'center' }]}>
               PocketWallet
             </Text>
@@ -497,9 +497,7 @@ const styles = StyleSheet.create({
   heroIcon: {
     width: 92,
     height: 92,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 26,
   },
   featureList: {
     width: '100%',
